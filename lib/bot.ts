@@ -13,6 +13,9 @@ import type { CommandContext } from './command.js'
 import type { Output } from './types.js'
 import { fetchCalendarEvents, type GoogleEvent } from './google/calendar.js'
 
+/** Lowercase username prefix shared by all pbot instances (prod, staging, dev) */
+const BOT_NAME = 'pbot'
+
 /**
  * Start the Discord bot.
  * Returns a helper to send a message to a channel.
@@ -68,14 +71,20 @@ export function startBot(cfg: {
   })
 
   client.on(Events.MessageCreate, async (message) => {
-    if (message.author.bot) return
+    if (message.author.id === client.user?.id) return
+    const isDM = message.channel.type === ChannelType.DM
+    if (message.author.bot) {
+      // Other bots are only accepted in DMs
+      if (!isDM) return
+      // Ignore other pbot instances (e.g. staging/dev) to avoid reply loops
+      if (message.author.username.toLowerCase().startsWith(BOT_NAME)) return
+    }
     const prefixRegex = new RegExp(`^\\s*(@?pb(?:ot)?\\b|<@&?\\d+>)(.*)`, 'is')
     const prefix = message.content.match(prefixRegex)
     const isMentioned =
       !!prefix &&
       // Can't directly compare @mention against client.user since the IDs seem to vary
       (!prefix[1].startsWith('<@') || message.mentions.has(client.user!))
-    const isDM = message.channel.type === ChannelType.DM
     if (!isMentioned && !isDM) return
 
     // Remove bot mention from message content
